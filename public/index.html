@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>School Planner Multi-User</title>
+<link rel="stylesheet" href="styles.css"> 
+</head>
+<body>
+
+<h1 id="schoolHeader">
+  <img id="schoolLogo" src="logos/trio.jpg" alt="School Logo" style="height:50px; vertical-align:middle; margin-right:10px;">
+  <span id="schoolName">Trio Primary School</span>
+</h1>
+
+<label>Select Role:</label>
+<select id="role">
+    <option value="admin">Admin</option>
+    <option value="teacher">Teacher</option>
+    <option value="student">Student/Parent</option>
+</select>
+<br><br>
+
+<div id="adminForm" style="display:none;">
+    <h3>Admin Login</h3>
+    <input type="email" id="adminEmail" placeholder="Email"><br>
+    <input type="password" id="adminPassword" placeholder="Password"><br>
+    <button onclick="loginAdmin()">Login</button>
+</div>
+
+<div id="teacherForm" style="display:none;">
+    <h3>Teacher Login</h3>
+    <input type="email" id="teacherEmail" placeholder="Email"><br>
+    <input type="password" id="teacherPassword" placeholder="Password"><br>
+    <button onclick="loginTeacher()">Login</button>
+</div>
+
+<div id="studentForm" style="display:none;">
+    <h3>Student/Parent Login</h3>
+    <label>Grade:</label>
+    <select id="studentGrade"></select>
+    <label>Class:</label>
+    <select id="studentClass"></select>
+    <button onclick="loginStudent()">View Tasks</button>
+</div>
+
+<div id="app" style="display:none;">
+  <h3 id="currentUser"></h3>
+
+    <div id="adminControls" style="display:none;">
+    <h3>Admin Panel: Add Teacher</h3>
+    <label>Teacher Name:</label>
+    <input type="text" id="newTeacherName" placeholder="Enter teacher name"><br>
+    <label>Email:</label>
+    <input type="email" id="newTeacherEmail" placeholder="Enter teacher email"><br>
+    <label>Password:</label>
+    <input type="password" id="newTeacherPassword" placeholder="Enter password"><br>
+    <button onclick="registerTeacher()">Add Teacher</button>
+    
+    <h3>Manage School (FIXED)</h3>
+    <label>New School Name:</label>
+    <input type="text" id="schoolNameInput" placeholder="Enter new school name"><br>
+    <label>School Logo:</label>
+    <input type="file" id="schoolLogoInput"><br>     <button onclick="updateSchoolInfo()">Update School Info</button>
+
+    <h3>Reset Teacher Password (FIXED)</h3>
+    <label>Teacher Email:</label>
+    <input type="email" id="resetTeacherEmail" placeholder="Enter teacher email to reset"><br>
+    <label>New Password:</label>
+    <input type="password" id="resetTeacherPasswordInput" placeholder="Enter new password"><br>
+    <button onclick="resetTeacherPassword()">Reset Password</button>
+
+    <button onclick="logoutAdmin()">Logout</button>
+  </div>
+
+    <div id="teacherControls" style="display:none;">
+    <h3>Add Task</h3>
+    <label>Grade:</label>
+    <select id="grade"></select>
+    <label>Class:</label>
+    <select id="class"></select><br>
+    <label>Subject:</label>
+    <input type="text" id="subject" placeholder="Math, English, etc."><br>
+    <label>Task:</label>
+    <input type="text" id="taskDesc" placeholder="Homework description"><br>
+    <label>Due Date:</label>
+    <input type="date" id="dueDate"><br>
+    <button onclick="addTask()">Add Task</button>
+
+    <h3>Announcements</h3>
+    <input type="text" id="announcementMsg" placeholder="Write announcement">
+    <label>Grade:</label>
+    <select id="announcementGrade"></select>
+    <label>Class:</label>
+    <select id="announcementClass"></select>
+    <button onclick="addAnnouncement()">Add Announcement</button>
+    <ul id="announcementList"></ul>
+
+    <h3>Manage Files</h3>
+    <label>Select file (image or document):</label>
+    <input type="file" id="uploadFile"><br>
+    <label>Grade:</label>
+    <select id="uploadGrade"></select>
+    <label>Class:</label>
+    <select id="uploadClass"></select><br>
+    <button onclick="uploadFile()">Upload File</button>
+    <ul id="uploadedFilesList"></ul>
+  </div>
+
+    <div id="studentAnnouncements" style="display:block;">
+    <h3>Announcements</h3>
+    <ul id="studentAnnouncementList"></ul>
+    <h3>Uploaded Files</h3>
+    <ul id="studentUploadedFilesList"></ul>
+    <button onclick="logoutStudent()">Logout</button>
+  </div>
+
+  <h2>Tasks</h2>
+  <ul id="taskList"></ul>
+</div>
+
+<script>
+const BASE_URL = window.location.origin;
+let role = '';
+let teacherId = '';
+let teacherName = '';
+
+// Fetch and update school info on page load
+fetch(`${BASE_URL}/api/school-info`)
+    .then(res => res.json())
+    .then(data => {
+        if (data.schoolName) {
+            document.getElementById('schoolName').innerText = data.schoolName;
+        }
+        // Optional: update logo src if you implement file serving
+        // document.getElementById('schoolLogo').src = data.schoolLogo;
+    })
+    .catch(err => console.error('Failed to fetch school info:', err));
+
+
+function populateGradeClass() {
+    const gradeSelects = [
+        document.getElementById('grade'),
+        document.getElementById('studentGrade'),
+        document.getElementById('announcementGrade'),
+        document.getElementById('uploadGrade')
+    ];
+    const classSelects = [
+        document.getElementById('class'),
+        document.getElementById('studentClass'),
+        document.getElementById('announcementClass'),
+        document.getElementById('uploadClass')
+    ];
+
+    // Populate Grade dropdowns
+    gradeSelects.forEach(sel=>{
+        sel.innerHTML='';
+        sel.add(new Option("All Grades","all"));
+        for(let g=1; g<=12; g++) sel.add(new Option(`Grade ${g}`, g));
+    });
+
+    // Populate Class dropdowns
+    classSelects.forEach(sel=>{
+        sel.innerHTML='';
+        sel.add(new Option("All Classes","all"));
+        for(let c=65;c<=90;c++) sel.add(new Option(String.fromCharCode(c), String.fromCharCode(c)));
+    });
+}
+
+// ---------- Role Selection ----------
+document.getElementById('role').addEventListener('change', function(){
+    document.getElementById('adminForm').style.display=(this.value==='admin')?'block':'none';
+    document.getElementById('teacherForm').style.display=(this.value==='teacher')?'block':'none';
+    document.getElementById('studentForm').style.display=(this.value==='student')?'block':'none';
+    document.getElementById('app').style.display='none';
+});
+
+// ---------- Admin Functions ----------
+function registerTeacher() {
+    const name = document.getElementById('newTeacherName').value;
+    const email = document.getElementById('newTeacherEmail').value;
+    const password = document.getElementById('newTeacherPassword').value;
+
+    if (!name || !email || !password) {
+        alert('Fill all fields for the new teacher!');
+        return;
+    }
+
+    fetch(`${BASE_URL}/api/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, email, password })
+    })
+    .then(res => res.json())
+    .then(data => {
+        alert(data.message || data.error);
+        if (data.message) {
+            document.getElementById('newTeacherName').value = '';
+            document.getElementById('newTeacherEmail').value = '';
+            document.getElementById('newTeacherPassword').value = '';
+        }
+    })
+    .catch(err => {
+        console.error('Failed to register teacher:', err);
+        alert('Error connecting to server.');
+    });
+}
+function loginAdmin(){
+    const email=document.getElementById('adminEmail').value;
+    const password=document.getElementById('adminPassword').value;
+    if(email==='admin@school.com' && password==='admin123'){
+        role='admin';
+        document.getElementById('app').style.display='block';
+        document.getElementById('adminControls').style.display='block';
+        document.getElementById('teacherControls').style.display='none';
+        document.getElementById('studentAnnouncements').style.display='none';
+        document.getElementById('currentUser').innerText="Logged in as Admin";
+        document.getElementById('adminForm').style.display='none';
+    } else { alert('Invalid admin credentials!'); }
+}
+function logoutAdmin(){
+    role=''; 
+    document.getElementById('app').style.display='none';
+    document.getElementById('adminControls').style.display='none';
+    document.getElementById('currentUser').innerText='';
+    document.getElementById('adminEmail').value='';
+    document.getElementById('adminPassword').value='';
+    document.getElementById('adminForm').style.display='block';
+}
+
+// *** NEW/UPDATED ADMIN FUNCTIONS ***
+
+/**
+ * Sends request to update the school's general info and logo.
+ * Note: Logo upload still requires server-side file handling (multer).
+ */
+function updateSchoolInfo() {
+    const schoolName = document.getElementById('schoolNameInput').value;
+    const fileInput = document.getElementById('schoolLogoInput');
+    
+    if (!schoolName) {
+        alert('Please enter the new school name.');
+        return;
+    }
+    
+    // If you implement logo upload, use FormData and a POST/PATCH request with file upload logic.
+    // For now, we use a simple JSON patch for the name.
+    fetch(`${BASE_URL}/api/admin/update-school-info`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ schoolName: schoolName })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.error) {
+            alert(data.error);
+            return;
+        }
+        alert(data.message || 'School information updated successfully!');
+        
+        // Update the UI instantly
+        document.getElementById('schoolName').innerText = data.school.schoolName;
+        
+        // Clear inputs
+        document.getElementById('schoolNameInput').value = '';
+        fileInput.value = '';
+    })
+    .catch(err => { 
+        console.error('Failed to update school info:', err);
+        alert('Error: Could not connect to the server or endpoint.'); 
+    });
+}
+
+/**
+ * Sends request to reset a teacher's password given their email.
+ */
+function resetTeacherPassword() {
+    const email = document.getElementById('resetTeacherEmail').value;
+    const newPassword = document.getElementById('resetTeacherPasswordInput').value;
+
+    if (!email || !newPassword) {
+        alert('Please enter both the teacher\'s email and the new password.');
+        return;
+    }
+    if (newPassword.length < 6) {
+        alert('New password must be at least 6 characters long.');
+        return;
+    }
+
+    fetch(`${BASE_URL}/api/admin/reset-teacher-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, newPassword })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.error) {
+            alert(data.error);
+            return;
+        }
+        alert(data.message || `Password for ${email} reset successfully!`);
+        
+        // Clear inputs
+        document.getElementById('resetTeacherEmail').value = '';
+        document.getElementById('resetTeacherPasswordInput').value = '';
+    })
+    .catch(err => { 
+        console.error('Failed to reset password:', err);
+        alert('Error: Could not connect to the server or endpoint.'); 
+    });
+}
+
+// *** END NEW/UPDATED ADMIN FUNCTIONS ***
+
+
+// ---------- Teacher Functions ----------
+function loginTeacher(){
+    const email=document.getElementById('teacherEmail').value.trim();
+    const password=document.getElementById('teacherPassword').value.trim();
+    if(!email||!password){ alert('Fill all fields'); return; }
+
+    fetch(`${BASE_URL}/api/login`,{ 
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({email,password})
+    })
+    .then(res=>res.json())
+    .then(data=>{
+        if(data.error){ alert(data.error); return; }
+        teacherId=data.user.id;
+        teacherName=data.user.name;
+        role='teacher';
+        document.getElementById('currentUser').innerText=`Logged in as Teacher: ${teacherName}`;
+        document.getElementById('teacherControls').style.display='block';
+        document.getElementById('adminControls').style.display='none';
+        document.getElementById('studentAnnouncements').style.display='none';
+        document.getElementById('app').style.display='block';
+        document.getElementById('teacherForm').style.display='none';
+        fetchTasks();
+        fetchAnnouncements();
+        fetchUploadedFiles();
+    })
+    .catch(err=>{ console.error(err); alert('Error connecting to server'); });
+}
+function logoutTeacher(){
+    role=''; teacherId=''; teacherName='';
+    document.getElementById('app').style.display='none';
+    document.getElementById('teacherControls').style.display='none';
+    document.getElementById('currentUser').innerText='';
+    document.getElementById('teacherEmail').value='';
+    document.getElementById('teacherPassword').value='';
+    document.getElementById('teacherForm').style.display='block';
+}
+
+// ---------- Student Functions (Teacher Names Added) ----------
+function loginStudent(){
+    role='student';
+    const grade=document.getElementById('studentGrade').value;
+    const classLetter=document.getElementById('studentClass').value;
+    document.getElementById('currentUser').innerText=`Viewing tasks for Grade ${grade}${classLetter}`;
+    document.getElementById('teacherControls').style.display='none';
+    document.getElementById('adminControls').style.display='none';
+    document.getElementById('studentAnnouncements').style.display='block';
+    document.getElementById('app').style.display='block';
+    fetchStudentTasks(grade,classLetter);
+    fetchStudentAnnouncements(grade,classLetter);
+    fetchStudentFiles(grade,classLetter);
+}
+function logoutStudent(){
+    role='';
+    document.getElementById('app').style.display='none';
+    document.getElementById('studentForm').style.display='block';
+    document.getElementById('currentUser').innerText='';
+}
+
+// ---------- Tasks ----------
+function fetchTasks(){
+    fetch(`${BASE_URL}/api/tasks`)
+    .then(res=>res.json())
+    .then(data=>{
+        const list=document.getElementById('taskList');
+        list.innerHTML='';
+        data.forEach(t=>{
+            if(t.teacher && t.teacher.id===teacherId){
+                const li=document.createElement('li');
+                li.innerText=`[${t.grade}${t.classLetter}] ${t.subject}: ${t.description} (Due: ${t.dueDate}) `;
+                const delBtn=document.createElement('button');
+                delBtn.innerText='Delete';
+                delBtn.style.marginLeft='10px';
+                delBtn.onclick=()=>deleteTask(t.id);
+                li.appendChild(delBtn);
+                list.appendChild(li);
+            }
+        });
+    });
+}
+function addTask(){
+    const grade=document.getElementById('grade').value;
+    const classLetter=document.getElementById('class').value;
+    const subject=document.getElementById('subject').value;
+    const description=document.getElementById('taskDesc').value;
+    const dueDate=document.getElementById('dueDate').value;
+    if(!grade || !classLetter || !subject || !description || !dueDate){ alert('Fill all fields'); return; }
+
+    fetch(`${BASE_URL}/api/task`,{ 
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({
+            grade,classLetter,subject,description,dueDate,
+            teacher:{id:teacherId,name:teacherName}
+        })
+    })
+    .then(res=>res.json())
+    .then(data=>{
+        if(data.error){ alert(data.error); return; }
+        alert(data.message);
+        fetchTasks();
+    })
+    .catch(err=>{ console.error(err); alert('Error adding task'); });
+}
+function deleteTask(taskId){
+    if(!confirm('Are you sure you want to delete this task?')) return;
+    fetch(`${BASE_URL}/api/task/${taskId}`,{ method:'DELETE' }) 
+    .then(res=>res.json())
+    .then(data=>{
+        if(data.error){ alert(data.error); return; }
+        alert(data.message);
+        fetchTasks();
+    }).catch(err=>{ console.error(err); alert('Failed to delete task'); });
+}
+function fetchStudentTasks(grade,classLetter){
+    fetch(`${BASE_URL}/api/tasks/student?grade=${grade}&classLetter=${classLetter}`)
+    .then(res=>res.json())
+    .then(data=>{
+        const list=document.getElementById('taskList');
+        list.innerHTML='';
+        data.forEach(t=>{
+            const li=document.createElement('li');
+            // Teacher name displayed
+            li.innerText=`[${t.grade}${t.classLetter}] ${t.subject}: ${t.description} (Due: ${t.dueDate}) (By: ${t.teacher ? t.teacher.name : 'Unknown'})`;
+            list.appendChild(li);
+        });
+    });
+}
+
+// ---------- Announcements ----------
+function fetchAnnouncements(){
+    fetch(`${BASE_URL}/api/announcements`)
+    .then(res=>res.json())
+    .then(data=>{
+        const list=document.getElementById('announcementList');
+        list.innerHTML='';
+        data.forEach(a=>{
+            if(a.teacher && a.teacher.id===teacherId){
+                const li=document.createElement('li');
+                li.innerText=`[${a.grade}${a.classLetter}] ${a.message} `;
+                const delBtn=document.createElement('button');
+                delBtn.innerText='Delete';
+                delBtn.style.marginLeft='10px';
+                delBtn.onclick=()=>deleteAnnouncement(a.id);
+                li.appendChild(delBtn);
+                list.appendChild(li);
+            }
+        });
+    });
+}
+function addAnnouncement(){
+    const grade=document.getElementById('announcementGrade').value;
+    const classLetter=document.getElementById('announcementClass').value;
+    const message=document.getElementById('announcementMsg').value;
+    if(!message){ alert('Message required'); return; }
+
+    fetch(`${BASE_URL}/api/announcement`,{ 
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({grade,classLetter,message,teacher:{id:teacherId,name:teacherName}})
+    })
+    .then(res=>res.json())
+    .then(data=>{
+        if(data.error){ alert(data.error); return; }
+        alert(data.message);
+        fetchAnnouncements();
+    });
+}
+function deleteAnnouncement(id){
+    if(!confirm('Delete this announcement?')) return;
+    fetch(`${BASE_URL}/api/announcement/${id}`,{ method:'DELETE' }) 
+    .then(res=>res.json())
+    .then(data=>{
+        if(data.error){ alert(data.error); return; }
+        alert(data.message);
+        fetchAnnouncements();
+    });
+}
+function fetchStudentAnnouncements(grade,classLetter){
+    fetch(`${BASE_URL}/api/announcements/student?grade=${grade}&classLetter=${classLetter}`)
+    .then(res=>res.json())
+    .then(data=>{
+        const list=document.getElementById('studentAnnouncementList');
+        list.innerHTML='';
+        data.forEach(a=>{
+            const li=document.createElement('li');
+            // Teacher name displayed
+            li.innerText=`[${a.grade}${a.classLetter}] ${a.message} (By: ${a.teacher ? a.teacher.name : 'Unknown'})`;
+            list.appendChild(li);
+        });
+    });
+}
+
+// ---------- File Upload Functions ----------
+function fetchUploadedFiles() {
+    fetch(`${BASE_URL}/api/uploads?teacherId=${teacherId}`)
+    .then(res => res.json())
+    .then(data => {
+        const list = document.getElementById('uploadedFilesList');
+        list.innerHTML = '';
+        if (!data.files || data.files.length === 0) {
+            list.innerHTML = '<li>No files uploaded.</li>';
+            return;
+        }
+        data.files.forEach(f => {
+            const li = document.createElement('li');
+            li.innerHTML = `[${f.grade}${f.classLetter}] <a href="/uploads/${f.filename}" target="_blank">${f.originalName}</a>`;
+            
+            const delBtn = document.createElement('button');
+            delBtn.innerText = 'Delete';
+            delBtn.style.marginLeft = '10px';
+            delBtn.onclick = () => deleteFile(f.id);
+            li.appendChild(delBtn);
+            
+            list.appendChild(li);
+        });
+    }).catch(err => console.error(err));
+}
+function uploadFile() {
+    const fileInput = document.getElementById('uploadFile');
+    const grade = document.getElementById('uploadGrade').value;
+    const classLetter = document.getElementById('uploadClass').value;
+    if (fileInput.files.length === 0) { alert('Select a file'); return; }
+
+    const formData = new FormData();
+    formData.append('file', fileInput.files[0]);
+    formData.append('teacherId', teacherId);
+    formData.append('grade', grade);
+    formData.append('classLetter', classLetter);
+
+    fetch(`${BASE_URL}/api/upload`, { method: 'POST', body: formData })
+        .then(res => res.json())
+        .then(data => {
+            if (data.error) { alert(data.error); return; }
+            alert(data.message);
+            fileInput.value = '';
+            fetchUploadedFiles();
+        })
+        .catch(err => { console.error(err); alert('Error uploading file'); });
+}
+function deleteFile(id) {
+    if (!confirm('Are you sure you want to delete this file? This action is permanent.')) return;
+    
+    fetch(`${BASE_URL}/api/upload/${id}`, { method: 'DELETE' })
+        .then(res => res.json())
+        .then(data => {
+            if (data.error) { alert(data.error); return; }
+            alert(data.message);
+            fetchUploadedFiles();
+        }).catch(err => { console.error(err); alert('Failed to delete file'); });
+}
+function fetchStudentFiles(grade, classLetter) {
+    fetch(`${BASE_URL}/api/uploads/student?grade=${grade}&classLetter=${classLetter}`)
+        .then(res => res.json())
+        .then(data => {
+            const list = document.getElementById('studentUploadedFilesList');
+            list.innerHTML = '';
+            if (!data.files || data.files.length === 0) {
+                list.innerHTML = '<li>No files available for this class.</li>';
+                return;
+            }
+            data.files.forEach(f => {
+                const li = document.createElement('li');
+                // Teacher name displayed
+                li.innerHTML = `[${f.grade}${f.classLetter}] <a href="/uploads/${f.filename}" target="_blank">${f.originalName}</a> (By: ${f.teacher ? f.teacher.name : 'Unknown'})`;
+                list.appendChild(li);
+            });
+        }).catch(err => console.error(err));
+}
+
+// ---------- Initialize ----------
+populateGradeClass();
+</script>
+
+</body>
+</html>
